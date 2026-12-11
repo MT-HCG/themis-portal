@@ -33,6 +33,10 @@ td { padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: top; 
 tbody tr:nth-child(even) td { background: #f7f9fc; }
 .no { color: var(--muted); white-space: nowrap; }
 .date { white-space: nowrap; }
+.newtag { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 10px; font-size: 11.5px; font-weight: 700; background: #e8590c; color: #fff; vertical-align: 1px; }
+.newbtn { margin-left: 10px; padding: 1px 10px; border: 1px solid #e8590c; border-radius: 12px; background: #fff4ec; color: #b8430a; font-size: 12px; font-weight: 700; cursor: pointer; }
+.newbtn[aria-pressed="true"] { background: #e8590c; color: #fff; }
+.newbtn:disabled { cursor: default; opacity: .7; }
 .area { display: inline-block; margin: 0 4px 3px 0; padding: 1px 7px; border-radius: 10px; font-size: 11.5px; background: #e8eef7; color: #2b4f7e; white-space: nowrap; }
 .imp { display: inline-block; min-width: 2.4em; text-align: center; border-radius: 10px; padding: 1px 8px; font-size: 12px; font-weight: 700; background: #eceff4; }
 .imp.high { background: #fde2e2; color: #a12828; }
@@ -77,6 +81,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; margin: 18px 
   td.title { font-weight: 700; font-size: 15px; }
   td[data-k]::before { content: attr(data-k) "："; color: var(--muted); }
   .bar .count { margin-left: 0; }
+  .newbtn { margin: 4px 0 0; display: block; }
   /* スマホ: 検索欄は画面の上に固定し、一覧だけがスクロールする */
   .bar { position: sticky; top: 0; z-index: 2; box-shadow: 0 2px 6px rgba(31, 78, 140, .12); }
   .bar { gap: 8px; padding: 8px 10px; }
@@ -90,7 +95,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; margin: 18px 
 <body>
 <header>
   <img src="../icon-192.png" alt="">
-  <div><h1>法改正_社内ポータル</h1><div class="sub" id="updated"></div></div>
+  <div><h1>法改正_社内ポータル</h1><div class="sub"><span id="updated"></span><button type="button" id="newOnly" class="newbtn" aria-pressed="false" hidden></button></div></div>
 </header>
 <section id="gate" class="gate" hidden>
   <form id="gateForm" autocomplete="on">
@@ -130,6 +135,7 @@ const el = (tag, attrs, ...children) => {
 };
 const IMP_CLASS = { "高": "high", "中": "mid", "低": "low" };
 let laws = [];
+let newOnly = false;  // 新着だけ表示
 
 // The leading date of a text like "2027/09/01（関係規定）" as yyyymmdd, or "" when there is none.
 function dateKey(text) {
@@ -157,7 +163,7 @@ function render() {
   const words = $("q").value.trim().toLowerCase().split(/[\s　]+/).filter(Boolean);
   const imp = $("imp").value;
   const area = $("area").value;
-  const shown = laws.filter(l => (!imp || l.imp === imp) && (!area || l.areas.includes(area)) && words.every(w => (l.title + " " + l.no).toLowerCase().includes(w)))
+  const shown = laws.filter(l => (!newOnly || l.isNew) && (!imp || l.imp === imp) && (!area || l.areas.includes(area)) && words.every(w => (l.title + " " + l.no).toLowerCase().includes(w)))
                     .sort(ORDERS[$("order").value]);
   $("count").textContent = `${shown.length}件／${laws.length}件`;
   const list = $("list");
@@ -174,7 +180,7 @@ function render() {
     if (!links.childNodes.length) links.append("－");
     body.append(el("tr", {},
       el("td", { class: "no", "data-k": "No." }, l.no),
-      el("td", { class: "title" }, l.title),
+      el("td", { class: "title" }, ...(l.isNew ? [el("span", { class: "newtag" }, "新着"), l.title] : [l.title])),
       el("td", { "data-k": "領域" }, ...(l.areas.length ? l.areas.map(a => el("span", { class: "area" }, a)) : ["－"])),
       el("td", { "data-k": "重要度" }, l.imp ? el("span", { class: "imp " + (IMP_CLASS[l.imp] || "") }, l.imp) : "－"),
       el("td", { "data-k": "公布・公表日" }, l.pub || "－"),
@@ -193,6 +199,11 @@ $("q").addEventListener("compositionend", () => { composing = false; render(); }
 $("q").addEventListener("input", () => { if (!composing) render(); });
 $("imp").addEventListener("change", render);
 $("area").addEventListener("change", render);
+$("newOnly").addEventListener("click", () => {
+  newOnly = !newOnly;
+  $("newOnly").setAttribute("aria-pressed", String(newOnly));
+  render();
+});
 $("order").addEventListener("change", render);
 
 // ---- パスワード: laws.enc.json is the list encrypted with the passphrase (graph_portal.encrypt_public_laws).
@@ -223,8 +234,14 @@ async function decrypt(passphrase) {
 function show(data) {
   laws = (data.laws || []).map(l => ({ no: String(l.no || ""), title: String(l.title || ""), imp: String(l.imp || ""),
                                        pub: String(l.pub || ""), eff: String(l.eff || ""), urls: l.urls || [],
-                                       areas: (l.areas || []).map(String) }));
+                                       areas: (l.areas || []).map(String), isNew: l.new === true }));
   $("updated").textContent = `最終更新：${data.updatedAt || "－"}`;
+  const newCount = laws.filter(l => l.isNew).length;
+  const newDay = (data.newDate || "").slice(5);
+  $("newOnly").textContent = `新着 ${newCount}件${newDay ? `（${newDay} 取込み）` : ""}`;
+  $("newOnly").title = newCount ? "押すと新着だけを表示します（もう一度押すと全件）" : "";
+  $("newOnly").disabled = !newCount;
+  $("newOnly").hidden = false;
   const order = ["高", "中", "低"];
   [...new Set(laws.map(l => l.imp).filter(Boolean))]
     .sort((a, b) => (order.indexOf(a) + 1 || 9) - (order.indexOf(b) + 1 || 9) || a.localeCompare(b))
