@@ -27,7 +27,7 @@ main { margin: 20px 0; padding: 0 24px; }  /* 画面の幅いっぱいに使う�
 .bar select { padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; background: #fff; color: var(--text); }
 .bar .count { color: var(--muted); font-size: 13px; margin-left: auto; }
 table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-col.c-no { width: 132px; } col.c-area { width: 170px; } col.c-imp { width: 72px; } col.c-pub { width: 116px; } col.c-eff { width: 260px; } col.c-url { width: 84px; }
+col.c-no { width: 128px; } col.c-impact { width: 30%; } col.c-area { width: 150px; } col.c-imp { width: 68px; } col.c-pub { width: 108px; } col.c-eff { width: 190px; } col.c-url { width: 72px; }
 th { background: var(--accent); color: #fff; text-align: left; padding: 9px 10px; font-size: 13px; white-space: nowrap; }
 td { padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
 tbody tr:nth-child(even) td { background: #f7f9fc; }
@@ -43,6 +43,10 @@ tbody tr:nth-child(even) td { background: #f7f9fc; }
 .imp.mid { background: #fff1cc; color: #8a6100; }
 .imp.low { background: #e6eef8; color: #2b4f7e; }
 td a { color: var(--accent); margin-right: .8em; white-space: nowrap; }
+/* Ｍ東北への影響: 3 行まで見せ、「続きを読む」で全文 */
+.impact .txt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; line-height: 1.55; white-space: pre-line; }
+.impact.open .txt { display: block; }
+.impact .more { margin-top: 2px; }
 .empty { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 24px; text-align: center; color: var(--muted); }
 [hidden] { display: none !important; }
 .gate { max-width: 420px; margin: 40px auto; padding: 0 16px; }
@@ -79,6 +83,9 @@ footer { text-align: center; color: var(--muted); font-size: 12px; margin: 18px 
   tbody tr:first-child { border-top: 0; }
   td { border: 0; padding: 3px 8px; background: none !important; }
   td.title { font-weight: 700; font-size: 15px; }
+  td.impact { margin: 4px 0 2px; }
+  td.impact::before { display: block; }
+  td.impact .txt { background: #f4f7fb; border-left: 3px solid var(--accent); border-radius: 4px; padding: 6px 8px; }
   td[data-k]::before { content: attr(data-k) "："; color: var(--muted); }
   .bar .count { margin-left: 0; }
   .newbtn { margin: 4px 0 0; display: block; }
@@ -111,7 +118,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; margin: 18px 
 <main id="main" hidden>
   <div class="note">この一覧は参考情報です。正式な内容は、各法令の一次情報（リンク先）でご確認ください。</div>
   <div class="bar">
-    <input id="q" type="search" placeholder="法令名で探す（空白区切りで複数）" aria-label="法令名で探す">
+    <input id="q" type="search" placeholder="法令名・影響で探す（空白区切りで複数）" aria-label="法令名・影響で探す">
     <select id="area" aria-label="領域"><option value="">領域：すべて</option></select>
     <select id="imp" aria-label="重要度"><option value="">重要度：すべて</option></select>
     <select id="order" aria-label="並び順">
@@ -122,7 +129,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; margin: 18px 
     <span class="count" id="count"></span>
   </div>
   <div id="list"></div>
-  <footer>毎日の法改正定期確認から自動で更新しています。　<button type="button" id="forget" class="link">この端末のパスワードを消す</button></footer>
+  <footer>毎日の法改正管理リストから自動で更新しています。　<button type="button" id="forget" class="link">この端末のパスワードを消す</button></footer>
 </main>
 <script>
 "use strict";
@@ -163,7 +170,7 @@ function render() {
   const words = $("q").value.trim().toLowerCase().split(/[\s　]+/).filter(Boolean);
   const imp = $("imp").value;
   const area = $("area").value;
-  const shown = laws.filter(l => (!newOnly || l.isNew) && (!imp || l.imp === imp) && (!area || l.areas.includes(area)) && words.every(w => (l.title + " " + l.no).toLowerCase().includes(w)))
+  const shown = laws.filter(l => (!newOnly || l.isNew) && (!imp || l.imp === imp) && (!area || l.areas.includes(area)) && words.every(w => (l.title + " " + l.no + " " + l.impact).toLowerCase().includes(w)))
                     .sort(ORDERS[$("order").value]);
   $("count").textContent = `${shown.length}件／${laws.length}件`;
   const list = $("list");
@@ -178,17 +185,26 @@ function render() {
     (l.urls || []).filter(u => /^https?:\/\//.test(u)).forEach((u, i, all) =>
       links.append(el("a", { href: u, target: "_blank", rel: "noopener noreferrer" }, all.length > 1 ? `開く${i + 1}` : "開く")));
     if (!links.childNodes.length) links.append("－");
+    const impact = el("td", { class: "impact", "data-k": "Ｍ東北への影響" });
+    if (l.impact) {
+      const txt = el("div", { class: "txt" }, l.impact);
+      const more = el("button", { type: "button", class: "link more", hidden: "" }, "続きを読む");
+      more.addEventListener("click", () => { more.textContent = impact.classList.toggle("open") ? "閉じる" : "続きを読む"; });
+      impact.append(txt, more);
+      requestAnimationFrame(() => { if (txt.scrollHeight > txt.clientHeight + 1) more.hidden = false; });
+    } else impact.append("－");
     body.append(el("tr", {},
       el("td", { class: "no", "data-k": "No." }, l.no),
       el("td", { class: "title" }, ...(l.isNew ? [el("span", { class: "newtag" }, "新着"), l.title] : [l.title])),
+      impact,
       el("td", { "data-k": "領域" }, ...(l.areas.length ? l.areas.map(a => el("span", { class: "area" }, a)) : ["－"])),
       el("td", { "data-k": "重要度" }, l.imp ? el("span", { class: "imp " + (IMP_CLASS[l.imp] || "") }, l.imp) : "－"),
       el("td", { "data-k": "公布・公表日" }, l.pub || "－"),
       el("td", { "data-k": "施行・適用日" }, l.eff || "－"),
       links));
   }
-  const head = el("tr", {}, ...["No.", "法令・制度名", "領域", "重要度", "公布・公表日", "施行・適用日", "一次情報"].map(h => el("th", {}, h)));
-  const cols = el("colgroup", {}, ...["c-no", "c-title", "c-area", "c-imp", "c-pub", "c-eff", "c-url"].map(c => el("col", { class: c })));
+  const head = el("tr", {}, ...["No.", "法令・制度名", "Ｍ東北への影響", "領域", "重要度", "公布・公表日", "施行・適用日", "一次情報"].map(h => el("th", {}, h)));
+  const cols = el("colgroup", {}, ...["c-no", "c-title", "c-impact", "c-area", "c-imp", "c-pub", "c-eff", "c-url"].map(c => el("col", { class: c })));
   list.append(el("table", {}, cols, el("thead", {}, head), body));
 }
 
@@ -234,7 +250,8 @@ async function decrypt(passphrase) {
 function show(data) {
   laws = (data.laws || []).map(l => ({ no: String(l.no || ""), title: String(l.title || ""), imp: String(l.imp || ""),
                                        pub: String(l.pub || ""), eff: String(l.eff || ""), urls: l.urls || [],
-                                       areas: (l.areas || []).map(String), isNew: l.new === true }));
+                                       areas: (l.areas || []).map(String), isNew: l.new === true,
+                                       impact: String(l.impact || "") }));
   $("updated").textContent = `最終更新：${data.updatedAt || "－"}`;
   const newCount = laws.filter(l => l.isNew).length;
   const newDay = (data.newDate || "").slice(5);
